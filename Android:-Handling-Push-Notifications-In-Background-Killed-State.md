@@ -1,7 +1,4 @@
-
-## Android: Handling Push Notifications In Background/Killed State
-
-<br/> <br/>
+<br/>
 
 **NOTE**: This guide will be helpful if your app uses the [@react-native-firebase/messaging](https://github.com/invertase/react-native-firebase/tree/main/packages/messaging) plugin. If your app uses a different Firebase Messaging plugin then you can follow the concepts explained below and adapt them for your use-case.
 

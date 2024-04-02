@@ -30,54 +30,73 @@ package com.awesomeproject;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.util.Log;
+
+import androidx.core.app.JobIntentService;
+
 import com.google.firebase.messaging.RemoteMessage;
+import com.pushio.manager.PIOGCMRegistrationIntentService;
+import com.pushio.manager.PushIOConstants;
 import com.pushio.manager.PushIOManager;
+import com.pushio.manager.rn.RCTPIOFirebaseMessagingService;
+import com.pushio.manager.rn.RCTPIONotificationHandlerService;
+
 import io.invertase.firebase.app.ReactNativeFirebaseApp;
 import io.invertase.firebase.common.ReactNativeFirebaseEventEmitter;
 import io.invertase.firebase.common.SharedUtils;
 import io.invertase.firebase.messaging.ReactNativeFirebaseMessagingSerializer;
 
 public class MyRNFirebaseMessagingReceiver extends BroadcastReceiver {
-    
-  private static final String TAG = "MyRNFirebaseMsgReceiver";
+    private static final String TAG = "MyRNFirebaseMsgReceiver";
 
-  @Override
-  public void onReceive(Context context, Intent intent) {
-    Log.d(TAG, "Push notification broadcast received");
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        Log.d(TAG, "Push notification broadcast received");
 
-    RemoteMessage remoteMessage = new RemoteMessage(intent.getExtras());
+        Bundle extras = intent.getExtras();
 
-    if (SharedUtils.isAppInForeground(context)) {
-        Log.d(TAG, "App is in foreground, passing it to messaging().onMessage() handler");
-
-        if (ReactNativeFirebaseApp.getApplicationContext() == null) {
-            ReactNativeFirebaseApp.setApplicationContext(context.getApplicationContext());
+        if (extras == null) {
+            Log.d(TAG, "empty Intent");
+            return;
         }
 
-        ReactNativeFirebaseEventEmitter emitter = ReactNativeFirebaseEventEmitter.getSharedInstance();
-        emitter.sendEvent(ReactNativeFirebaseMessagingSerializer.remoteMessageToEvent(remoteMessage, false));
-        abortBroadcast();
+        RemoteMessage remoteMessage = new RemoteMessage(extras);
 
-    }else{
+        if (PushIOManager.getInstance(context).isResponsysPush(remoteMessage)) {
 
-        Log.d(TAG, "App not in foreground");
+            Log.d(TAG, "Push message will be handled by Responsys SDK");
 
-        if(PushIOManager.getInstance(context).isResponsysPush(remoteMessage)){
-          Log.d(TAG, "Push notification will be handled by Responsys SDK");
+            Intent pushHandlerIntent = new Intent(context, RCTPIONotificationHandlerService.class);
+            pushHandlerIntent.putExtras(intent);
 
-          PushIOManager.getInstance(context).handleMessage(remoteMessage);
+            JobIntentService.enqueueWork(context, RCTPIONotificationHandlerService.class,
+                    1, pushHandlerIntent);
 
-          abortBroadcast();
+            abortBroadcast();
 
-        }else{
-          Log.d(TAG, "Push message forwarded to firebase plugin background handler");
+        } else {
 
-          // No code required here, the notification will be handled by messaging().setBackgroundMessageHandler()
+            Log.d(TAG, "Push message forwarded to FCM");
+
+            if (SharedUtils.isAppInForeground(context)) {
+
+                Log.d(TAG, "App is in foreground, passing it to firebase onMessage handler");
+
+                if (ReactNativeFirebaseApp.getApplicationContext() == null) {
+                    ReactNativeFirebaseApp.setApplicationContext(context.getApplicationContext());
+                }
+
+                ReactNativeFirebaseEventEmitter emitter = ReactNativeFirebaseEventEmitter.getSharedInstance();
+                emitter.sendEvent(ReactNativeFirebaseMessagingSerializer.remoteMessageToEvent(remoteMessage, false));
+                abortBroadcast();
+
+            }else{
+                Log.d(TAG, "App not in foreground");
+                Log.d(TAG, "Push message forwarded to FCM");
+            }
         }
     }
-  }
-
 }
 ```
 
@@ -111,6 +130,8 @@ Open `android/app/build.gradle` and add the following line in `dependencies` sec
 
 ```groovy
 implementation project(':PushIOManager')
+implementation 'androidx.core:core:1.6.0'
+implementation 'com.google.firebase:firebase-messaging:17.3.0' 
 ```
 
 <br/>
@@ -128,7 +149,7 @@ import messaging from '@react-native-firebase/messaging';
 messaging().setBackgroundMessageHandler(async remoteMessage => {
     console.log('Push message received in background: ', remoteMessage);
     
-    // Not a Responsys Push, handle it appropriately
+    // Not a Responsys Push, your app should handle this notification
 });
 
 AppRegistry.registerComponent(appName, () => App);
@@ -174,6 +195,6 @@ useEffect(() => {
 
 <br/> <hr/> <br/>
 
-Copyright (c) 2023 Oracle and/or its affiliates and released under the Universal Permissive License (UPL), Version 1.0.
+Copyright (c) 2024 Oracle and/or its affiliates and released under the Universal Permissive License (UPL), Version 1.0.
 
 Oracle and Java are registered trademarks of Oracle and/or its affiliates. Other names may be trademarks of their respective owners.
